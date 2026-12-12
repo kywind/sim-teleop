@@ -1,0 +1,8 @@
+{
+  "source": "log/assets/accu_m16/sim/nut_m16_accu_plainK48_collision.stl",
+  "output": "log/assets/accu_m16/sim/nut_m16_accu_K48_cs45_open17_collision.stl",
+  "mouth_diameter_mm": 17,
+  "chamfer_degrees": 45,
+  "faces": 8076,
+  "watertight": true
+}

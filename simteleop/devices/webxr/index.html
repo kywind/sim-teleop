@@ -1,0 +1,164 @@
+<!doctype html><meta charset="utf-8"><title>simteleop headset view</title>
+<style>body{margin:0;background:#18202b;color:white;font:18px sans-serif}#status{position:absolute;padding:20px;max-width:calc(100% - 360px);line-height:1.4}canvas{display:block}</style>
+<div id="status">Loading simulation…</div>
+<button id="reset" style="position:absolute;right:20px;top:20px;z-index:10;padding:14px;font-size:18px">Reset scene</button>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+<script type="module">
+import * as T from 'three';
+import {VRButton} from 'three/addons/webxr/VRButton.js';
+const status=document.querySelector('#status');
+const scene=new T.Scene();scene.background=new T.Color(0x18202b);
+scene.add(new T.HemisphereLight(0xffffff,0x596070,3));
+const light=new T.DirectionalLight(0xffffff,3);light.position.set(2,4,1);scene.add(light);
+const camera=new T.PerspectiveCamera(70,innerWidth/innerHeight,.01,100);
+camera.position.set(0,1.5,1);camera.lookAt(0,1,-1);
+const renderer=new T.WebGLRenderer({antialias:true,alpha:true});renderer.setClearColor(0x000000,0);renderer.setSize(innerWidth,innerHeight);
+renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local-floor');
+document.body.append(renderer.domElement,VRButton.createButton(renderer));
+// See-through: an immersive-ar session shows the room through the headset cameras behind the scene.
+const backdrop=scene.background;
+let seeThrough=false, layer='visual', layerChosen=false, yWasPressed=false, grounds=[];
+// Each object belongs to the visual layer, the collision layer or both. Left Y (or the y key) switches the layer drawn.
+function applyGround(){for(const object of objects)object.visible=object.userData.layer==='both'||object.userData.layer===layer;for(const object of grounds)object.visible=object.visible&&!seeThrough;}
+function toggleLayer(){layer=layer==='visual'?'collision':'visual';layerChosen=true;applyGround();}
+window.addEventListener('keydown',event=>{if(event.key==='y')toggleLayer();});
+window.simteleopDebug=()=>({layer,total:objects.length,visible:objects.filter(object=>object.visible).length});
+const arButton=document.createElement('button');
+arButton.id='ARButton';arButton.textContent='SEE-THROUGH NOT SUPPORTED';arButton.disabled=true;
+arButton.style.cssText='position:absolute;bottom:20px;left:calc(50% + 95px);width:190px;padding:12px 6px;border:1px solid #fff;border-radius:4px;background:rgba(0,0,0,.1);color:#fff;font:13px sans-serif;text-align:center;opacity:.5;z-index:999';
+document.body.append(arButton);
+if(navigator.xr)navigator.xr.isSessionSupported('immersive-ar').then(ok=>{
+ if(!ok)return;
+ arButton.textContent='ENTER SEE-THROUGH';arButton.disabled=false;arButton.style.opacity='1';arButton.style.cursor='pointer';
+}).catch(()=>{});
+arButton.addEventListener('click',async()=>{
+ if(renderer.xr.getSession())return;
+ try{
+  const session=await navigator.xr.requestSession('immersive-ar',{optionalFeatures:['local-floor']});
+  seeThrough=true;scene.background=null;applyGround();
+  session.addEventListener('end',()=>{seeThrough=false;scene.background=backdrop;applyGround();});
+  await renderer.xr.setSession(session);
+ }catch(e){status.textContent='See-through failed: '+e.message;}
+});
+// Sim +X points forward, +Y left, +Z up. The scene origin (robot base) starts 0.4 m ahead on the floor.
+const world=new T.Group();world.rotation.set(-Math.PI/2,0,Math.PI/2);world.position.set(0,0,-.4);scene.add(world);
+// Buttons follow the xr-standard gamepad mapping: 0 trigger, 1 grip, 3 stick, 4 A/X, 5 B/Y.
+let hands=['right'], bimanual=false;
+const help=()=>bimanual
+ ?'Enter VR or see-through · Grips: move the arms · Triggers: close · Hold left stick down: drag scene · Left X: reset · Left Y: visual/collision shapes'
+ :'Enter VR or see-through · Left grip: drag scene · Right grip: move robot · Trigger: close · Left X: reset · Left Y: visual/collision shapes';
+let dragOrigin=null;
+const needsRelease={left:true,right:true};
+function blockArms(){needsRelease.left=true;needsRelease.right=true;}
+let resetBusy=false, xWasPressed=false;
+async function resetSimulation(){
+ if(resetBusy)return;
+ resetBusy=true;blockArms();dragOrigin=null;
+ try{
+  const response=await fetch('/reset',{method:'POST'});
+  if(!response.ok)throw new Error('Reset failed');
+  status.textContent='Reset requested · Release the grips, then re-grip to resume';
+ }catch(e){status.textContent='Reset failed: '+e.message;}
+ finally{resetBusy=false;}
+}
+document.querySelector('#reset').addEventListener('click',resetSimulation);
+let objects=[], sceneId=null, loadingGeometry=false;
+let lastState=0, previous=null, latest=null, arrived=0, interval=50, sequence=-1;
+function hideScene(){world.visible=false;latest=previous=null;lastState=0;blockArms();dragOrigin=null;}
+async function loadGeometry(){
+ loadingGeometry=true;hideScene();
+ try{
+  const config=await fetch('/config',{cache:'no-store'});
+  if(config.ok){const settings=await config.json();hands=settings.hands;bimanual=hands.length>1;if(!layerChosen)layer=settings.layer??'visual';}
+  const response=await fetch('/geometry',{cache:'no-store'});
+  if(!response.ok)return;
+  const geometry=await response.json();
+  for(const object of objects){world.remove(object);object.geometry.dispose();object.material.dispose();}
+  objects=[];grounds=[];
+  for(const m of geometry){
+   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(m.vertices,3));g.setIndex(m.faces);g.computeVertexNormals();
+   const object=new T.Mesh(g,new T.MeshStandardMaterial({color:m.color??(m.robot?0x508cdb:0xb1b5af),side:T.DoubleSide}));
+   object.userData.layer=m.layer??'both';world.add(object);objects.push(object);
+   if(/floor|ground/i.test(m.name))grounds.push(object);
+  }
+  applyGround();
+  sceneId=response.headers.get('X-Scene-ID');sequence=-1;
+  status.textContent=help();
+ }finally{loadingGeometry=false;}
+}
+async function poll(){
+ try{
+  const response=await fetch('/state',{cache:'no-store'});
+  if(!response.ok){hideScene();return;}
+  const state=await response.json();
+  if(!state.poses)return;
+  if(state.scene_id!==sceneId||state.poses.length!==objects.length){await loadGeometry();return;}
+  if(loadingGeometry)return;
+  const now=performance.now();
+  if(state.sequence!==undefined&&state.sequence!==sequence){
+   previous=latest;latest=state.poses;sequence=state.sequence;
+   interval=Math.max(10,Math.min(150,now-arrived));arrived=now;lastState=now;
+  }
+ }catch(e){hideScene();status.textContent='Simulation disconnected';}
+ finally{setTimeout(poll,10);}
+}poll();
+const qa=new T.Quaternion(),qb=new T.Quaternion();
+let busy=false,lastSent=0;
+renderer.setAnimationLoop((time,frame)=>{
+ const session=renderer.xr.getSession();
+ const visible=!!(session&&session.visibilityState==='visible');
+ let dragging=false;
+ const xPressed=visible&&[...session.inputSources].some(source=>source.handedness==='left'&&source.gamepad?.buttons[4]?.pressed);
+ if(xPressed&&!xWasPressed)resetSimulation();
+ xWasPressed=xPressed;
+ const yPressed=visible&&[...session.inputSources].some(source=>source.handedness==='left'&&source.gamepad?.buttons[5]?.pressed);
+ if(yPressed&&!yWasPressed)toggleLayer();
+ yWasPressed=yPressed;
+ const dragButton=bimanual?3:1;
+ if(frame&&visible){
+  for(const source of session.inputSources){
+   if(source.handedness!=='left'||!source.gripSpace||!source.gamepad?.buttons[dragButton]?.pressed)continue;
+   const pose=frame.getPose(source.gripSpace,renderer.xr.getReferenceSpace());
+   if(!pose)continue;
+   const p=pose.transform.position,q=pose.transform.orientation;
+   const position=new T.Vector3(p.x,p.y,p.z), rotation=new T.Quaternion(q.x,q.y,q.z,q.w);
+   if(!dragOrigin)dragOrigin={position:position.clone(),rotation:rotation.clone(),worldPosition:world.position.clone(),worldRotation:world.quaternion.clone()};
+   const delta=rotation.clone().multiply(dragOrigin.rotation.clone().invert());
+   world.position.copy(dragOrigin.worldPosition).sub(dragOrigin.position).applyQuaternion(delta).add(position);
+   world.quaternion.copy(delta).multiply(dragOrigin.worldRotation);
+   dragging=true;
+   blockArms();
+  }
+ }
+ if(!dragging)dragOrigin=null;
+ const basis=world.quaternion.clone(), inverse=basis.clone().invert();
+ if(frame&&session&&!busy&&latest&&time-lastSent>33){
+  const packet={hands:{}};
+  for(const source of session.inputSources){
+   const hand=source.handedness;
+   if(!hands.includes(hand)||!source.gripSpace)continue;
+   const pose=frame.getPose(source.gripSpace,renderer.xr.getReferenceSpace());
+   if(!pose)continue;
+   const p=pose.transform.position,q=pose.transform.orientation;
+   const position=new T.Vector3(p.x,p.y,p.z).sub(world.position).applyQuaternion(inverse);
+   const grip=source.gamepad?.buttons[1]?.pressed??false;
+   if(!grip&&!dragging)needsRelease[hand]=false;
+   const rotation=inverse.clone().multiply(new T.Quaternion(q.x,q.y,q.z,q.w)).multiply(basis);
+   packet.hands[hand]={pose:[...position.toArray(),...rotation.toArray()],grip:!dragging&&!needsRelease[hand]&&visible&&performance.now()-lastState<500&&grip,trigger:source.gamepad?.buttons[0]?.value??0};
+  }
+  busy=true;lastSent=time;
+  fetch('/input',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(packet)}).catch(()=>{}).finally(()=>busy=false);
+ }
+ if(latest){
+  world.visible=true;
+  const alpha=Math.min(1,(performance.now()-arrived)/interval);
+  for(let i=0;i<objects.length;i++){
+   const a=previous?.[i]??latest[i],b=latest[i];
+   objects[i].position.set(a[0]+(b[0]-a[0])*alpha,a[1]+(b[1]-a[1])*alpha,a[2]+(b[2]-a[2])*alpha);
+   qa.fromArray(a,3);qb.fromArray(b,3);objects[i].quaternion.slerpQuaternions(qa,qb,alpha);
+  }
+ }
+ renderer.render(scene,camera);
+});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+</script>

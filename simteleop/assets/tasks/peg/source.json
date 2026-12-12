@@ -1,0 +1,22 @@
+{
+  "source": "debug/scratch/peg_fixture_1119_imperial/peg_socket_12mm_imperial.stl",
+  "sha256": "201207cb1ffd215b27caab0c6c228dfaffd5b483e062096999d24ec92ccfecd2",
+  "scale": 0.001,
+  "translation": [
+    0,
+    0,
+    -0.003
+  ],
+  "bore_mm": 13,
+  "block_mm": 34,
+  "flange_mm": [
+    65,
+    65,
+    3
+  ],
+  "screw_centers_abs_mm": [
+    25.4,
+    25.4
+  ],
+  "screw_diameter_mm": 7
+}

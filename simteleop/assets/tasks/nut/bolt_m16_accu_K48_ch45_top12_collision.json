@@ -1,0 +1,9 @@
+{
+  "source": "log/assets/accu_m16/sim/bolt_m16_accu_plainK48_collision.stl",
+  "output": "log/assets/accu_m16/sim/bolt_m16_accu_K48_ch45_top12_collision.stl",
+  "top_diameter_mm": 12.000000441264463,
+  "chamfer_degrees": 45,
+  "crest_chamfer_depth_mm": 1.9109999999999996,
+  "faces": 6342,
+  "watertight": true
+}

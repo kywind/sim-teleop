@@ -1,0 +1,11 @@
+{
+  "diameter_mm": 12,
+  "length_mm": 50,
+  "chamfer_mm": 0.5,
+  "chamfer_degrees": 45,
+  "assumption": "C0.5 at both ends; catalog specifies C <= 0.5, actual part unmeasured",
+  "source": "https://jp.misumi-ec.com/vona2/detail/110300229270/",
+  "mesh": "log/assets/misumi/rgocg12_50_c05.stl",
+  "faces": 2048,
+  "volume_m3": 5.645136993030438e-06
+}

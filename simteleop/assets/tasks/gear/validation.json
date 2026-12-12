@@ -1,0 +1,42 @@
+[
+  {
+    "name": "gear_base_imperial",
+    "source_faces": 4992,
+    "faces": 1000,
+    "vertices": 494,
+    "watertight": true,
+    "max_sample_error_mm": 0.03407129672141077,
+    "critical_max_error_mm": 0.03407129672141077,
+    "relative_volume_change": -8.100289876544764e-05
+  },
+  {
+    "name": "gear_large",
+    "source_faces": 32330,
+    "faces": 4000,
+    "vertices": 1998,
+    "watertight": true,
+    "max_sample_error_mm": 0.04378582373483967,
+    "critical_max_error_mm": 0.043658531772200304,
+    "relative_volume_change": 8.71040334866624e-05
+  },
+  {
+    "name": "gear_medium",
+    "source_faces": 23452,
+    "faces": 4000,
+    "vertices": 1998,
+    "watertight": true,
+    "max_sample_error_mm": 0.014234329266601512,
+    "critical_max_error_mm": 0.01159681116356296,
+    "relative_volume_change": 3.679130875333669e-05
+  },
+  {
+    "name": "gear_small",
+    "source_faces": 14982,
+    "faces": 2774,
+    "vertices": 1385,
+    "watertight": true,
+    "max_sample_error_mm": 0.02620762537911591,
+    "critical_max_error_mm": 0.02620762537911591,
+    "relative_volume_change": 0.0001559262234780423
+  }
+]
